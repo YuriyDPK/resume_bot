@@ -104,6 +104,52 @@ describe("HH browser flows against local fixtures (no HH requests)", () => {
     expect(await readHHProfile(page)).toBeNull();
   });
 
+  it("recognizes the visible HH image captcha over a long response form", async () => {
+    const background = `<main>${"Описание вакансии и сопроводительное письмо. ".repeat(80)}</main>`;
+    const dialog = '<div role="dialog"><h2>Пройдите капчу</h2><p>Чтобы подтвердить, что вы не робот, введите текст с картинки:</p><input placeholder="Текст с картинки"></div>';
+    await page.setContent(background + dialog);
+    expect(await service.detectCaptcha(page)).toBe(true);
+    await page.locator('[role="dialog"]').evaluate((node) => { (node as HTMLElement).hidden = true; });
+    expect(await service.detectCaptcha(page)).toBe(false);
+  });
+
+  it("restores IndexedDB alongside the HH session after restarting the browser", async () => {
+    await mockHH();
+    await service.ensureAuthorized();
+    await page.evaluate(async () => {
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("session-fixture", 1);
+        request.onupgradeneeded = () => request.result.createObjectStore("state");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction("state", "readwrite");
+          tx.objectStore("state").put("saved", "key");
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+    });
+    await service.close();
+    service = new HHPlaywrightService();
+    page = await service.ensureBrowser();
+    await mockHH();
+    await page.goto("https://hh.ru/applicant/resumes");
+    const restored = await page.evaluate(() => new Promise<unknown>((resolve, reject) => {
+      const request = indexedDB.open("session-fixture", 1);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("state", "readonly");
+        const get = tx.objectStore("state").get("key");
+        get.onsuccess = () => resolve(get.result);
+        get.onerror = () => reject(get.error);
+        tx.oncomplete = () => db.close();
+      };
+    }));
+    expect(restored).toBe("saved");
+  });
+
   it.each(["legacy", "cards"])("reads desired job settings from the %s HH resume layout", async (layout) => {
     await page.context().route("**/*", async (route) => {
       const resume = new URL(route.request().url()).pathname.startsWith("/resume/");
@@ -536,8 +582,9 @@ describe("HH browser flows against local fixtures (no HH requests)", () => {
 
   it("holds a late challenge iframe instead of failing the form and moving away", async () => {
     let paused = false;
+    let pauseReason: "captcha" | "form" | undefined;
     let submits = 0;
-    service.setCaptchaHandler((waiting) => { paused = waiting; });
+    service.setCaptchaHandler((waiting, details) => { paused = waiting; pauseReason = waiting ? details ? "form" : "captcha" : undefined; });
     await page.context().route("**/*", async (route) => {
       const path = new URL(route.request().url()).pathname;
       let body = '<script>window.globalVars={hhid:"fixture-account"}</script><h1>Мои резюме</h1><main data-qa="resume"><a data-qa="mainmenu_applicantProfile">Профиль</a><a href="https://hh.ru/resume/test">Мой профиль</a></main>';
@@ -552,6 +599,7 @@ describe("HH browser flows against local fixtures (no HH requests)", () => {
     const completed = service.applyToVacancy(vacancy, "", { minSeconds: 0, maxSeconds: 0 });
     await vi.waitFor(() => expect(paused).toBe(true), { timeout: 10000 });
     await page.locator("iframe").waitFor({ timeout: 8000 });
+    await vi.waitFor(() => expect(pauseReason).toBe("captcha"));
     await expect(service.sendCaptchaInput({ type: "continue" })).rejects.toThrow("ещё открыта");
     submits = await page.evaluate(() => (window as unknown as { postCount: number }).postCount);
     expect(submits).toBe(1);

@@ -1,6 +1,5 @@
 import type { Vacancy } from "@/generated/prisma/client";
 import { type Frame, type Locator, type Page } from "playwright";
-import { hhConfig } from "@/lib/env";
 import { writeLog } from "@/lib/log";
 
 import { fillQuestionAnswers } from "@/lib/hh/question-answers";
@@ -335,7 +334,7 @@ export class HHPlaywrightService extends HHBrowserSession {
       }
     }
 
-    await this.context?.storageState({ path: hhConfig.storageStatePath });
+    await this.saveSession();
     return Array.from(results.values());
   }
 
@@ -406,7 +405,7 @@ export class HHPlaywrightService extends HHBrowserSession {
         hasResume: Boolean(root || position || cards.length)
       };
     });
-    await this.context?.storageState({ path: hhConfig.storageStatePath });
+    await this.saveSession();
 
     if (!source.hasResume || source.text.length < 120) {
       throw new HHAutomationError("browser", "Не удалось прочитать текст резюме. Проверьте доступность ссылки в HH.");
@@ -642,7 +641,7 @@ export class HHPlaywrightService extends HHBrowserSession {
     await this.waitForManualAction(page, stopRequested,
       "По вакансии «" + vacancy.title + "» нужно ваше действие: " + error + ". Завершите отклик вручную, затем нажмите «Проверить и продолжить».");
     await this.waitForConfirmedResponse(page, stopRequested, skipAdditionalRequirements);
-    await this.context?.storageState({ path: hhConfig.storageStatePath });
+    await this.saveSession();
     return { alreadyApplied: false, coverLetterDelivery: "none", warning: "Отклик завершён вручную", selectedResume: undefined };
   }
 
@@ -844,7 +843,7 @@ export class HHPlaywrightService extends HHBrowserSession {
     // iframe or loads late. The exact page remains until the human completes it.
     await this.waitForConfirmedResponse(page, stopRequested, options.skipAdditionalRequirements ?? false);
 
-    await this.context?.storageState({ path: hhConfig.storageStatePath });
+    await this.saveSession();
     return {
       alreadyApplied: false,
       selectedResume,

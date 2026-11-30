@@ -34,10 +34,15 @@ export class CaptchaController {
     else this.onChange?.(true);
     try {
       let readyChecks = 0;
+      let showingCaptcha = !details;
       while (true) {
         if (stopRequested?.()) throw new HHAutomationError("stopped", "Процесс остановлен пользователем во время ожидания CAPTCHA");
         if (page.isClosed()) throw new HHAutomationError("stopped", "Окно ручной проверки закрыто пользователем");
         const challenge = await this.detect(page);
+        if (details && challenge !== showingCaptcha) {
+          showingCaptcha = challenge;
+          this.onChange?.(true, challenge ? undefined : details);
+        }
         const content = challenge ? "" : await page.locator("body").innerText({ timeout: 1000 }).catch(() => "");
         readyChecks = this.resumeRequested && !challenge && content.trim() ? readyChecks + 1 : 0;
         // A disappearing widget is not a solution. Resume only after the

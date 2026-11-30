@@ -141,7 +141,7 @@ export class HHBrowserSession {
 
   async close() {
     if (this.authenticated) {
-      await this.context?.storageState({ path: hhConfig.storageStatePath }).catch(() => undefined);
+      await this.saveSession().catch(() => undefined);
     }
     await this.context?.close().catch(() => undefined);
     await this.browser?.close().catch(() => undefined);
@@ -149,6 +149,10 @@ export class HHBrowserSession {
     this.context = undefined;
     this.browser = undefined;
     this.authenticated = false;
+  }
+
+  protected async saveSession() {
+    await this.context?.storageState({ path: hhConfig.storageStatePath, indexedDB: true });
   }
 
   protected assertNotStopped(stopRequested?: StopSignal) {
@@ -166,6 +170,11 @@ export class HHBrowserSession {
     if (url.includes("captcha")) return true;
     const challenge = page.locator('[data-qa="captcha"]:visible, form[action*="captcha"]:visible, iframe[title*="challenge"]:visible, #captcha:visible').first();
     if (await challenge.isVisible().catch(() => false)) return true;
+    // HH can show its image challenge in a dialog over a long response form,
+    // without any of the usual captcha-specific attributes on the container.
+    const imageChallenge = page.getByText(/^пройдите капчу[.!]?$/i).first();
+    if (await imageChallenge.isVisible().catch(() => false) &&
+        await page.getByPlaceholder(/^текст с картинки$/i).first().isVisible().catch(() => false)) return true;
     for (const frame of page.frames()) {
       if (frame === page.mainFrame() || !/captcha|challenge|arkoselabs|funcaptcha/i.test(frame.url())) continue;
       const element = await frame.frameElement().catch(() => null);
@@ -250,7 +259,7 @@ export class HHBrowserSession {
   }
 
   private async confirmAccount(page: Page) {
-    await this.context!.storageState({ path: hhConfig.storageStatePath });
+    await this.saveSession();
     this.authenticated = true;
     this.page = page;
     await saveHHAccount(await readHHProfile(page) ?? { name: "Аккаунт HH" });

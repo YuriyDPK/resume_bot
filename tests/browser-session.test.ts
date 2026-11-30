@@ -8,7 +8,7 @@ describe("browser mode and lifecycle", () => {
   let session: HHBrowserSession;
   const locator = { first: () => locator, innerText: vi.fn(async () => "Мои резюме"), isVisible: vi.fn(async () => false) };
   const heading = { isVisible: vi.fn(async () => true) };
-  const page = { isClosed: vi.fn(() => false), frames: () => [], bringToFront: vi.fn(async () => undefined), goto: vi.fn(), url: vi.fn(() => "https://hh.ru/applicant/resumes"), locator: () => locator, getByRole: () => heading };
+  const page = { isClosed: vi.fn(() => false), frames: () => [], bringToFront: vi.fn(async () => undefined), goto: vi.fn(), url: vi.fn(() => "https://hh.ru/applicant/resumes"), locator: () => locator, getByRole: () => heading, getByText: () => locator, getByPlaceholder: () => locator };
   const context = { pages: () => page.isClosed() ? [] : [page], newPage: vi.fn(async () => page), storageState: vi.fn(), close: vi.fn(async () => undefined) };
   const browser = { isConnected: vi.fn(() => true), newContext: vi.fn(async () => context), close: vi.fn(async () => undefined) };
 

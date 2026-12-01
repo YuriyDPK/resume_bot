@@ -3,6 +3,7 @@ import { chromium, type Browser } from "playwright";
 import { HHBrowserSession } from "@/lib/hh/browser-session";
 
 vi.mock("@/lib/log", () => ({ writeLog: vi.fn() }));
+vi.mock("@/lib/hh/openai-captcha", () => ({ tryOpenAICaptcha: vi.fn(async () => false) }));
 
 describe("browser mode and lifecycle", () => {
   let session: HHBrowserSession;

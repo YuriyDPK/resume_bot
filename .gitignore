@@ -10,6 +10,8 @@ hh-auth.json
 hh-auth.account.json
 hh-auth.account.json.tmp
 hh-auth.account.json.*.tmp
+*.openai-key
+*.openai-key.*.tmp
 playwright-report
 test-results
 npm-debug.log*

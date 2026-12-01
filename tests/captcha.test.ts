@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Page } from "playwright";
 import { CaptchaController, parseCaptchaInput } from "@/lib/hh/captcha";
+import { tryOpenAICaptcha } from "@/lib/hh/openai-captcha";
+
+vi.mock("@/lib/hh/openai-captcha", () => ({ tryOpenAICaptcha: vi.fn(async () => false) }));
+vi.mock("@/lib/log", () => ({ writeLog: vi.fn() }));
 
 describe("manual CAPTCHA pause", () => {
   let challenge: boolean;
@@ -10,7 +14,7 @@ describe("manual CAPTCHA pause", () => {
   const page = {
     isClosed: vi.fn(() => false), bringToFront: vi.fn(async () => undefined),
     locator: () => ({ innerText: content }), viewportSize: () => ({ width: 1366, height: 900 }),
-    screenshot: vi.fn(async () => Buffer.from("test-png")),
+    screenshot: vi.fn(async () => Buffer.from("test-png")), waitForTimeout: vi.fn(async () => undefined),
     mouse: { click: vi.fn(), wheel: vi.fn() }, keyboard: { type: vi.fn(), press: vi.fn() }
   };
   beforeEach(() => {
@@ -35,6 +39,11 @@ describe("manual CAPTCHA pause", () => {
     expect(await waiting).toBe(true);
     expect(onChange).toHaveBeenLastCalledWith(false);
     expect(await controller.screenshot()).toBeNull();
+  });
+  it("resumes automatically only after the challenge disappears", async () => {
+    vi.mocked(tryOpenAICaptcha).mockImplementationOnce(async () => { challenge = false; return true; });
+    expect(await controller.wait(page as unknown as Page)).toBe(true);
+    expect(onChange).toHaveBeenLastCalledWith(false);
   });
   it("does not resume during an empty intermediate document", async () => {
     const waiting = controller.wait(page as unknown as Page);
